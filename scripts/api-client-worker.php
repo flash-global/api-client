@@ -32,7 +32,7 @@ $tube = $options['tube'] ?? $options['t'] ?? Constants::DEFAULT_BEANSTALK_TUBE;
 
 $mode = ($verbose) ? BeanstalkProxyWorker::VERBOSE : 0;
 
-$pheanstalk = new Pheanstalk($host, $port);
+$pheanstalk = Pheanstalk::create($host, $port);
 $transport = new BasicTransport();
 $worker = (new BeanstalkProxyWorker())
     ->setPheanstalk($pheanstalk)

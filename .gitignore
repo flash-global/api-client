@@ -3,3 +3,4 @@
 tests/_output/*
 composer.lock
 *.cache
+tests/_support/_generated

@@ -24,13 +24,13 @@ require __DIR__ . '/vendor/autoload.php';
 use Fei\ApiClient\Transport\BasicTransport;
 use Fei\ApiClient\Worker\BeanstalkProxyWorker;
 use Pheanstalk\Pheanstalk;
-use Pheanstalk\PheanstalkInterface;
+use Pheanstalk\Contract\SocketFactoryInterface;
 
 $host = "127.0.0.1";
-$port = PheanstalkInterface::DEFAULT_PORT;
+$port = SocketFactoryInterface::DEFAULT_PORT;
 
 $worker = new BeanstalkProxyWorker();
-$worker->setPheanstalk(new Pheanstalk($host, $port));
+$worker->setPheanstalk(Pheanstalk::create($host, $port));
 $worker->setTransport(new BasicTransport());
 
 $worker->run(BeanstalkProxyWorker::VERBOSE);
@@ -48,13 +48,13 @@ require __DIR__ . '/vendor/autoload.php';
 use Fei\ApiClient\Transport\BasicTransport;
 use Fei\ApiClient\Worker\BeanstalkProxyWorker;
 use Pheanstalk\Pheanstalk;
-use Pheanstalk\PheanstalkInterface;
+use Pheanstalk\Contract\SocketFactoryInterface;
 
 $host = "127.0.0.1";
-$port = PheanstalkInterface::DEFAULT_PORT;
+$port = SocketFactoryInterface::DEFAULT_PORT;
 
 $worker = new BeanstalkProxyWorker();
-$worker->setPheanstalk(new Pheanstalk($host, $port));
+$worker->setPheanstalk(Pheanstalk::create($host, $port));
 $worker->setTransport(new BasicTransport());
 
 while (true) {

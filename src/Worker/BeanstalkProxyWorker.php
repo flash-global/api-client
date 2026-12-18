@@ -8,6 +8,7 @@ use Fei\ApiClient\Transport\SyncTransportInterface;
 use Fei\ApiClient\Transport\TransportException;
 use Fei\ApiClient\Transport\TransportInterface;
 use Pheanstalk\Pheanstalk;
+use Pheanstalk\Values\TubeName;
 
 /**
  * Class BeanstalkProxyWorker
@@ -36,7 +37,7 @@ class BeanstalkProxyWorker
 
     public function run($mode = 0)
     {
-        $job = $this->getPheanstalk()->reserveFromTube($this->getTube());
+        $job = $this->reserveFromTube($this->getTube());
 
         $request = new RequestDescriptor(json_decode($job->getData(), true));
 
@@ -64,6 +65,29 @@ class BeanstalkProxyWorker
                 $this->getPheanstalk()->bury($job);
             }
         }
+    }
+
+    /**
+     * Watches only the given tube and reserves its next job, as
+     * Pheanstalk::reserveFromTube() did up to Pheanstalk 3.
+     *
+     * @param string $tube
+     *
+     * @return \Pheanstalk\Values\Job
+     */
+    protected function reserveFromTube($tube)
+    {
+        $pheanstalk = $this->getPheanstalk();
+
+        $pheanstalk->watch(new TubeName($tube));
+
+        foreach ($pheanstalk->listTubesWatched() as $watched) {
+            if ((string) $watched !== (string) $tube) {
+                $pheanstalk->ignore($watched);
+            }
+        }
+
+        return $pheanstalk->reserve();
     }
 
     /**

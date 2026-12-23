@@ -4,7 +4,9 @@ namespace Fei\ApiClient\Transport;
 
 use Fei\ApiClient\Constants;
 use Fei\ApiClient\RequestDescriptor;
+use Pheanstalk\Exception\ConnectionException;
 use Pheanstalk\Pheanstalk;
+use Pheanstalk\Values\TubeName;
 
 /**
  * Class BeanstalkProxyTransport
@@ -35,13 +37,20 @@ class BeanstalkProxyTransport extends AbstractTransport implements AsyncTranspor
     public function send(RequestDescriptor $requestDescriptor, $flags = 0)
     {
         $pheanstalk = $this->getPheanstalk();
-        $connection = $pheanstalk->getConnection();
 
-        if (!$connection->isServiceListening()) {
-            throw new TransportException(sprintf('No beanstalk server is currently listening on %s:%s', $connection->getHost(), $connection->getPort()));
+        // Pheanstalk 8 no longer exposes its connection: the server is reached
+        // by the first command, which fails when nothing is listening.
+        try {
+            $pheanstalk->useTube(new TubeName($this->getTube()));
+        } catch (ConnectionException $exception) {
+            throw new TransportException(
+                sprintf('No beanstalk server is currently listening (%s)', $exception->getMessage()),
+                0,
+                $exception
+            );
         }
 
-        $this->getPheanstalk()->putInTube($this->getTube(), json_encode($requestDescriptor->toArray()));
+        $pheanstalk->put(json_encode($requestDescriptor->toArray()));
 
         return $this;
     }

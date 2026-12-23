@@ -9,9 +9,11 @@ $I = new AcceptanceTester($scenario);
 $I->wantTo('check queuing mails is working');
 $scenario->skip();
 
-$pheanstalk = new Pheanstalk('localhost');
+$pheanstalk = Pheanstalk::create('localhost');
 
-if (!$pheanstalk->getConnection()->isServiceListening()) {
+try {
+    $pheanstalk->stats();
+} catch (\Pheanstalk\Exception\ConnectionException $exception) {
     $scenario->skip('No beanstalkd queue is listening on localhost:11300 to perform test');
 }
 

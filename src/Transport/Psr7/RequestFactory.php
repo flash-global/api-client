@@ -38,8 +38,8 @@ class RequestFactory
     {
         return new Request(
             $descriptor->getMethod(),
-            $descriptor->getUrl(),
-            $descriptor->getHeaders()
+            (string) $descriptor->getUrl(),
+            $this->normalizeHeaders($descriptor->getHeaders())
         );
     }
 
@@ -56,8 +56,8 @@ class RequestFactory
         
         $request = new Request(
             $descriptor->getMethod(),
-            $descriptor->getUrl(),
-            $descriptor->getHeaders(),
+            (string) $descriptor->getUrl(),
+            $this->normalizeHeaders($descriptor->getHeaders()),
             $descriptor->fetchBody()
         );
 
@@ -73,9 +73,38 @@ class RequestFactory
     {
         return new Request(
             $descriptor->getMethod(),
-            $descriptor->getUrl(),
-            $descriptor->getHeaders(),
+            (string) $descriptor->getUrl(),
+            $this->normalizeHeaders($descriptor->getHeaders()),
             $descriptor->fetchBody()
         );
+    }
+
+    /**
+     * Casts header values to strings, as guzzlehttp/psr7 1.x did by itself.
+     *
+     * guzzlehttp/psr7 3 only accepts strings (or arrays of strings): integers,
+     * booleans and null, which were sent as their string value so far, would
+     * otherwise be refused.
+     *
+     * @param array $headers
+     *
+     * @return array
+     */
+    protected function normalizeHeaders($headers)
+    {
+        foreach ($headers as $name => $value) {
+            if (is_array($value)) {
+                foreach ($value as $key => $item) {
+                    if (is_scalar($item) || is_null($item)) {
+                        $value[$key] = (string) $item;
+                    }
+                }
+                $headers[$name] = $value;
+            } elseif (is_scalar($value) || is_null($value)) {
+                $headers[$name] = (string) $value;
+            }
+        }
+
+        return $headers;
     }
 }

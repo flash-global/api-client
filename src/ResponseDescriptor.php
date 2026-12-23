@@ -93,7 +93,7 @@ class ResponseDescriptor
     public function getData()
     {
         $data = '';
-        $body = json_decode($this->body, true);
+        $body = json_decode((string) $this->body, true);
 
         if (!empty($body) && isset($body['data'])) {
             $data = $body['data'];
@@ -110,7 +110,7 @@ class ResponseDescriptor
     public function getMeta($key = null)
     {
         $meta = '';
-        $body = json_decode($this->body, true);
+        $body = json_decode((string) $this->body, true);
 
         if (!empty($body) && isset($body['meta'])) {
             if (!empty($key) && isset($body['meta'][$key])) {

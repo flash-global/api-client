@@ -37,11 +37,19 @@ class BeanstalkProxyTransport extends AbstractTransport implements AsyncTranspor
     public function send(RequestDescriptor $requestDescriptor, $flags = 0)
     {
         $pheanstalk = $this->getPheanstalk();
+        $tube = new TubeName($this->getTube());
+        $payload = json_encode($requestDescriptor->toArray());
 
         // Pheanstalk 8 no longer exposes its connection: the server is reached
-        // by the first command, which fails when nothing is listening.
+        // by the first command, which fails when nothing is listening. A
+        // connection lost since the previous command is replaced on the next
+        // command only (Pheanstalk 3 reconnected by itself): try once more.
         try {
-            $pheanstalk->useTube(new TubeName($this->getTube()));
+            try {
+                $pheanstalk->useTube($tube);
+            } catch (ConnectionException $exception) {
+                $pheanstalk->useTube($tube);
+            }
         } catch (ConnectionException $exception) {
             throw new TransportException(
                 sprintf('No beanstalk server is currently listening (%s)', $exception->getMessage()),
@@ -50,7 +58,13 @@ class BeanstalkProxyTransport extends AbstractTransport implements AsyncTranspor
             );
         }
 
-        $pheanstalk->put(json_encode($requestDescriptor->toArray()));
+        try {
+            $pheanstalk->put($payload);
+        } catch (ConnectionException $exception) {
+            // The new connection starts on the default tube
+            $pheanstalk->useTube($tube);
+            $pheanstalk->put($payload);
+        }
 
         return $this;
     }

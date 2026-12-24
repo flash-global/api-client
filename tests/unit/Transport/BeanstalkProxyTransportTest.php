@@ -82,6 +82,55 @@ class BeanstalkProxyTransportTest extends \Codeception\Test\Unit
         $this->assertSame([], $server->ready);
     }
 
+    public function testSendQueuesTheRequestWhenTheConnectionWasLost()
+    {
+        $server = new FakeBeanstalkd();
+        $server->lost = ['use'];
+        $transport = new BeanstalkProxyTransport([
+            BeanstalkProxyTransport::OPTION_PHEANSTALK => Pheanstalk::createWithFactory($server)
+        ]);
+        $request = $this->createRequest();
+        $payload = json_encode($request->toArray());
+
+        $transport->send($request);
+
+        $this->assertSame([Constants::DEFAULT_BEANSTALK_TUBE => [1 => $payload]], $server->ready);
+        $this->assertSame(
+            [
+                'use ' . Constants::DEFAULT_BEANSTALK_TUBE,
+                'use ' . Constants::DEFAULT_BEANSTALK_TUBE,
+                'put 1024 0 60 ' . strlen($payload)
+            ],
+            $server->commands
+        );
+    }
+
+    public function testSendSelectsTheTubeAgainWhenThePutIsLost()
+    {
+        $server = new FakeBeanstalkd();
+        $server->lost = ['put'];
+        $transport = new BeanstalkProxyTransport([
+            BeanstalkProxyTransport::OPTION_PHEANSTALK => Pheanstalk::createWithFactory($server),
+            BeanstalkProxyTransport::OPTION_TUBE => 'other-tube'
+        ]);
+        $request = $this->createRequest();
+        $payload = json_encode($request->toArray());
+
+        $transport->send($request);
+
+        // Not in the default tube of the new connection
+        $this->assertSame(['other-tube' => [1 => $payload]], $server->ready);
+        $this->assertSame(
+            [
+                'use other-tube',
+                'put 1024 0 60 ' . strlen($payload),
+                'use other-tube',
+                'put 1024 0 60 ' . strlen($payload)
+            ],
+            $server->commands
+        );
+    }
+
     /**
      * @return RequestDescriptor
      */

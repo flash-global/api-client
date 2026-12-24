@@ -22,6 +22,16 @@ class FakeBeanstalkd implements SocketFactoryInterface, SocketInterface
     public $listening = true;
 
     /**
+     * @var string[] names of the commands whose next occurrence is lost with its connection
+     */
+    public $lost = [];
+
+    /**
+     * @var array jobs another client queues once a reserve command found nothing: [[tube name, data]]
+     */
+    public $late = [];
+
+    /**
      * @var string[] command lines received, in order
      */
     public $commands = [];
@@ -82,6 +92,14 @@ class FakeBeanstalkd implements SocketFactoryInterface, SocketInterface
         $this->commands[] = $line;
         $arguments = explode(' ', $line);
 
+        $lost = array_search($arguments[0], $this->lost, true);
+
+        if ($lost !== false) {
+            unset($this->lost[$lost]);
+
+            throw new ConnectionException(104, 'Connection reset by peer');
+        }
+
         switch (array_shift($arguments)) {
             case 'use':
                 $this->used = $arguments[0];
@@ -106,6 +124,7 @@ class FakeBeanstalkd implements SocketFactoryInterface, SocketInterface
                 $this->output .= 'OK ' . strlen($yaml) . "\r\n" . $yaml . "\r\n";
                 break;
             case 'reserve':
+            case 'reserve-with-timeout':
                 $this->reserve();
                 break;
             case 'delete':
@@ -140,6 +159,10 @@ class FakeBeanstalkd implements SocketFactoryInterface, SocketInterface
 
     public function disconnect(): void
     {
+        // A new connection uses and watches the default tube only
+        $this->used = 'default';
+        $this->watched = ['default'];
+        $this->output = '';
     }
 
     private function reserve()
@@ -154,7 +177,13 @@ class FakeBeanstalkd implements SocketFactoryInterface, SocketInterface
             }
         }
 
-        // A real server would block here until a job is ready.
+        // A real server would block here until a job is ready or the timeout expires.
         $this->output .= "TIMED_OUT\r\n";
+
+        foreach ($this->late as list($tube, $data)) {
+            $this->addJob($tube, $data);
+        }
+
+        $this->late = [];
     }
 }

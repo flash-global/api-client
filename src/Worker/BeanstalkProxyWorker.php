@@ -7,6 +7,7 @@ use Fei\ApiClient\RequestDescriptor;
 use Fei\ApiClient\Transport\SyncTransportInterface;
 use Fei\ApiClient\Transport\TransportException;
 use Fei\ApiClient\Transport\TransportInterface;
+use Pheanstalk\Exception\ConnectionException;
 use Pheanstalk\Pheanstalk;
 use Pheanstalk\Values\TubeName;
 
@@ -18,6 +19,11 @@ use Pheanstalk\Values\TubeName;
 class BeanstalkProxyWorker
 {
     const VERBOSE = 1;
+
+    /**
+     * Seconds a single reserve command waits for a job
+     */
+    private const RESERVE_STEP = 60;
 
     /**
      * @var Pheanstalk
@@ -52,7 +58,9 @@ class BeanstalkProxyWorker
                 throw new WorkerException(sprintf('Failed running job %d from %s (return code: %s)', $job->getId(), $this->getTube(), $response->getCode()));
             }
 
-            $this->getPheanstalk()->delete($job);
+            $this->sendAgainOnLostConnection(function () use ($job) {
+                $this->getPheanstalk()->delete($job);
+            });
         } catch (\Throwable $e) {
             if ($mode && self::VERBOSE) {
                 echo "\t [ ERROR ] " . $e->getMessage() . PHP_EOL;
@@ -71,23 +79,52 @@ class BeanstalkProxyWorker
      * Watches only the given tube and reserves its next job, as
      * Pheanstalk::reserveFromTube() did up to Pheanstalk 3.
      *
+     * It waits until a job is ready, as Pheanstalk 3 did: Pheanstalk 8 gives up
+     * a plain reserve command when the receive timeout of its socket expires
+     * (10 seconds by default), so the wait is made of reserve commands with a
+     * timeout.
+     *
      * @param string $tube
      *
      * @return \Pheanstalk\Values\Job
      */
     protected function reserveFromTube($tube)
     {
-        $pheanstalk = $this->getPheanstalk();
+        do {
+            $job = $this->sendAgainOnLostConnection(function () use ($tube) {
+                $pheanstalk = $this->getPheanstalk();
 
-        $pheanstalk->watch(new TubeName($tube));
+                $pheanstalk->watch(new TubeName($tube));
 
-        foreach ($pheanstalk->listTubesWatched() as $watched) {
-            if ((string) $watched !== (string) $tube) {
-                $pheanstalk->ignore($watched);
-            }
+                foreach ($pheanstalk->listTubesWatched() as $watched) {
+                    if ((string) $watched !== (string) $tube) {
+                        $pheanstalk->ignore($watched);
+                    }
+                }
+
+                return $pheanstalk->reserveWithTimeout(self::RESERVE_STEP);
+            });
+        } while ($job === null);
+
+        return $job;
+    }
+
+    /**
+     * Pheanstalk 3 opened a new connection and sent a command again when its
+     * socket was broken. Pheanstalk 8 throws a ConnectionException and only
+     * reconnects on the next command: send the command again, once.
+     *
+     * @param callable $command
+     *
+     * @return mixed
+     */
+    private function sendAgainOnLostConnection(callable $command)
+    {
+        try {
+            return $command();
+        } catch (ConnectionException $exception) {
+            return $command();
         }
-
-        return $pheanstalk->reserve();
     }
 
     /**
